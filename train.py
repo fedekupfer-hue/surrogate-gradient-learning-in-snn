@@ -16,7 +16,7 @@ num_steps = 25      # number of time steps to simulate per sample
 beta = 0.95         # membrane decay rate of the LIF neuron --> In snntorch beta refers to the LIF neuron parameter!
 slope = 25          # steepness of the surrogate gradient (our ß)
 num_inputs = 28*28  # neurons of input layer
-num_hidden = 256    # neurons of hidden layer
+num_hidden = 128    # neurons of hidden layer
 num_outputs = 10    # neurons of output layer
 
 ##Loading Data##
