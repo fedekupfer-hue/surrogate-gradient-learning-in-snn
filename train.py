@@ -15,17 +15,9 @@ lr = 1e-4           # learning rate
 num_steps = 25      # number of time steps to simulate per sample
 beta = 0.95         # membrane decay rate of the LIF neuron --> In snntorch beta refers to the LIF neuron parameter!
 slope = 25          # steepness of the surrogate gradient (our ß)
-
-#dataloader arguments
-data_path='/tmp/data/mnist'
-dtype = torch.float
-device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
-
-num_inputs = 28*28
-num_hidden = 128
-num_outputs = 10
-
-
+num_inputs = 28*28  # neurons of input layer
+num_hidden = 256    # neurons of hidden layer
+num_outputs = 10    # neurons of output layer
 
 ##Loading Data##
 transform = transforms.Compose([
@@ -81,9 +73,42 @@ class SNN(nn.Module):
         #dim=0 you get a tensor of shape (num_steps, batch_size, 10) with dim 0 time, dim 1 batch, and dim 2 is 10 output classes
 
 
+##Evaluation loop definition##
+def evaluate(model, loader):
+    # model.eval()  #switches the model to eval mode (not needed here) --> Important for layers like droput
+                    #or batch normalisation 
+    correct = 0
+    total = 0
+    test_loss = 0.0
+    
+    with torch.no_grad():               #Disables gradients computation = saves memory
+        for data, targets in loader:
+            
+            #Flattening data and passing to device
+            data = data.view(data.size(0), -1).to(device)
+            targets = targets.to(device)
+            
+            #Forward pass
+            spk_rec, mem_rec = model(data)
+            
+            #Calculate loss
+            loss = sum(loss_function(mem_rec[step], targets) for step in range(num_steps)) / num_steps
+            test_loss += loss.item()
+            
+            #Calculate accuradcy
+            spike_count = spk_rec.sum(dim=0)                #sum of spikes across all time steps
+            predicted = spike_count.argmax(dim=1)           #neuron of the batch that fired the most
+            correct += (predicted == targets).sum().item()  #compare prediction to label
+            total += targets.size(0)
+    
+    avg_loss = test_loss / len(loader)
+    accuracy = correct / total
+    return avg_loss, accuracy
+
+
 ##Training loop##
 
-
+device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
 model = SNN(slope=slope).to(device)
 optimizer = torch.optim.Adam(model.parameters(), lr=lr, betas=(0.9, 0.999))
 loss_function = nn.CrossEntropyLoss()
@@ -116,5 +141,7 @@ for epoch in range(num_epochs):
         # Store loss history for future averaging (for average loss per epoch)
         train_loss += loss.item()
     
-    avg_train_loss = train_loss / len(train_loader) #Average loss per epoch
-    print(f"Epoch {epoch+1}/{num_epochs} | Train Loss: {avg_train_loss:.4f}")
+    train_loss_avg = train_loss / len(train_loader)
+    test_loss_avg, test_acc = evaluate(model, test_loader)
+    print(f"Epoch {epoch+1}/{num_epochs} | Train Loss: {train_loss_avg:.4f} | Test Loss: {test_loss_avg:.4f} | Test Acc: {test_acc:.4f}")
+
