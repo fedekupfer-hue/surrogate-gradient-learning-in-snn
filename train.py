@@ -8,17 +8,23 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-#Parameters
+##Parameters##
 batch_size = 128
 num_epochs = 20
-lr = 1e-3           # learning rate
+lr = 1e-4           # learning rate
 num_steps = 25      # number of time steps to simulate per sample
 beta = 0.95         # membrane decay rate of the LIF neuron --> In snntorch beta refers to the LIF neuron parameter!
 slope = 25          # steepness of the surrogate gradient (our ß)
 
+#dataloader arguments
+data_path='/tmp/data/mnist'
+dtype = torch.float
+device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
+
 num_inputs = 28*28
-num_hidden = 1000
+num_hidden = 128
 num_outputs = 10
+
 
 
 ##Loading Data##
@@ -37,7 +43,7 @@ test_loader  = DataLoader(test_set,  batch_size=batch_size, shuffle=True)
 ##SNN architecture##
 
 # Define Network
-class Net(nn.Module):
+class SNN(nn.Module):
     def __init__(self, slope):
         super().__init__()
 
@@ -73,3 +79,42 @@ class Net(nn.Module):
         return torch.stack(spk2_rec, dim=0), torch.stack(mem2_rec, dim=0) 
         #The output tensor has at each time step spk2  the shape(batch_size,10). After stacking 25 of them along
         #dim=0 you get a tensor of shape (num_steps, batch_size, 10) with dim 0 time, dim 1 batch, and dim 2 is 10 output classes
+
+
+##Training loop##
+
+
+model = SNN(slope=slope).to(device)
+optimizer = torch.optim.Adam(model.parameters(), lr=lr, betas=(0.9, 0.999))
+loss_function = nn.CrossEntropyLoss()
+
+# Outer training loop
+for epoch in range(num_epochs):
+    model.train()       # Calling the model BEFORE the iteration (tut calls on every batch --> redundant)
+    train_loss = 0.0
+    
+    # Minibatch training loop
+    for data, targets in train_loader:
+        data = data.view(data.size(0), -1).to(device) # Data is flattened before being sent to the device (tut sends, later flattens)
+        targets = targets.to(device)
+        
+        # forward pass
+        spk_rec, mem_rec = model(data)
+        
+        #initialize the loss and sum over time
+        #loss = torch.zeros((1), dtype=dtype, device=device)
+        #for step in range(num_steps):
+        #    loss += loss(mem_rec[step], targets)
+        # Alternative:
+        loss = sum(loss_function(mem_rec[step], targets) for step in range(num_steps)) / num_steps
+        
+        # Gradient calculation and weight update
+        optimizer.zero_grad()   #clear previously stored gradients
+        loss.backward()         #calculate new gradients
+        optimizer.step()        #update weights
+        
+        # Store loss history for future averaging (for average loss per epoch)
+        train_loss += loss.item()
+    
+    avg_train_loss = train_loss / len(train_loader) #Average loss per epoch
+    print(f"Epoch {epoch+1}/{num_epochs} | Train Loss: {avg_train_loss:.4f}")
