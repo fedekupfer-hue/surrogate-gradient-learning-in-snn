@@ -1,23 +1,132 @@
+!pip install snntorch
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 import snntorch as snn
-from snntorch import surrogate
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
+## Custom normalized surrogate gradients ##
+class NormalizedSurrogate(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, input_, slope, surrogate_shape, normalization_mode):
+        ctx.save_for_backward(input_)
+        ctx.slope = float(slope)
+        ctx.surrogate_shape = surrogate_shape
+        ctx.normalization_mode = normalization_mode
+
+        # Forward pass stays hard/binary
+        return (input_ > 0).float()
+
+    @staticmethod
+    def backward(ctx, grad_output):
+        (input_,) = ctx.saved_tensors
+        slope = ctx.slope
+
+        # Choose raw surrogate derivative
+        if ctx.surrogate_shape == "fast_sigmoid":
+            # g(x) = 1 / (1 + slope * |x|)^2
+            grad = 1.0 / (1.0 + slope * input_.abs()).pow(2)
+
+            if ctx.normalization_mode == "peak":
+                scale = 1.0          # peak already 1
+            elif ctx.normalization_mode == "auc":
+                scale = slope / 2.0  # AUC(raw) = 2/slope
+            else:
+                raise ValueError("normalization_mode must be 'peak' or 'auc'")
+
+        elif ctx.surrogate_shape == "triangular":
+            # g(x) = max(0, 1 - slope * |x|)
+            grad = torch.clamp(1.0 - slope * input_.abs(), min=0.0)
+
+            if ctx.normalization_mode == "peak":
+                scale = 1.0          # peak already 1
+            elif ctx.normalization_mode == "auc":
+                scale = slope        # AUC(raw) = 1/slope
+            else:
+                raise ValueError("normalization_mode must be 'peak' or 'auc'")
+
+        else:
+            raise ValueError("surrogate_shape must be 'fast_sigmoid' or 'triangular'")
+
+        return grad_output * scale * grad, None, None, None
+
+
+def normalized_surrogate(slope=25, surrogate_shape="fast_sigmoid", normalization_mode="peak"):
+    def inner(input_):
+        return NormalizedSurrogate.apply(
+            input_,
+            slope,
+            surrogate_shape,
+            normalization_mode
+        )
+    return inner
+
+# Normalization check: prove peak-height and AUC normalization
+
+def check_normalization(slope=25):
+    x = torch.linspace(-10, 10, 200001)
+
+    results = []
+
+    for surrogate_shape in ["fast_sigmoid", "triangular"]:
+        for normalization_mode in ["peak", "auc"]:
+
+            if surrogate_shape == "fast_sigmoid":
+                # same raw derivative as in NormalizedSurrogate.backward()
+                grad = 1.0 / (1.0 + slope * x.abs()).pow(2)
+
+                if normalization_mode == "peak":
+                    scale = 1.0
+                elif normalization_mode == "auc":
+                    scale = slope / 2.0
+
+            elif surrogate_shape == "triangular":
+                # same raw derivative as in NormalizedSurrogate.backward()
+                grad = torch.clamp(1.0 - slope * x.abs(), min=0.0)
+
+                if normalization_mode == "peak":
+                    scale = 1.0
+                elif normalization_mode == "auc":
+                    scale = slope
+
+            normalized_grad = scale * grad
+
+            peak_height = normalized_grad.max().item()
+            auc = torch.trapz(normalized_grad, x).item()
+
+            results.append({
+                "surrogate_shape": surrogate_shape,
+                "normalization_mode": normalization_mode,
+                "peak_height": peak_height,
+                "auc_approx": auc
+            })
+
+    results_df = pd.DataFrame(results)
+    print("\nNormalization check:")
+    print(results_df)
+
+    return results_df
+
 ##Parameters##
 batch_size = 128
-num_epochs = 20
+num_epochs = 1
 lr = 1e-4           # learning rate
 num_steps = 25      # number of time steps to simulate per sample
 beta = 0.95         # membrane decay rate of the LIF neuron --> In snntorch beta refers to the LIF neuron parameter!
 slope = 25          # steepness of the surrogate gradient (our ß)
+
+surrogate_shape = "fast_sigmoid"   # "fast_sigmoid" or "triangular"
+normalization_mode = "peak"        # "peak" or "auc"
+
 num_inputs = 28*28  # neurons of input layer
-num_hidden = 256    # neurons of hidden layer
+num_hidden = 128    # neurons of hidden layer
 num_outputs = 10    # neurons of output layer
+
+## Run normalization check after slope is defined
+normalization_results = check_normalization(slope=slope)
 
 ##Loading Data##
 transform = transforms.Compose([
@@ -30,7 +139,7 @@ train_set = datasets.MNIST(root='data', train=True, download=True, transform=tra
 test_set  = datasets.MNIST(root='data', train=False, download=True, transform=transform)
 
 train_loader = DataLoader(train_set, batch_size=batch_size, shuffle=True)
-test_loader  = DataLoader(test_set,  batch_size=batch_size, shuffle=True)
+test_loader  = DataLoader(test_set,  batch_size=batch_size, shuffle=False)
 
 ##SNN architecture##
 
@@ -39,11 +148,13 @@ class SNN(nn.Module):
     def __init__(self, slope):
         super().__init__()
 
-        # Initialize surrogate function
-        # Extra step (not in the tut) because we don´t want to hardcode it
-        spike_grad = surrogate.fast_sigmoid(slope=slope)
+        spike_grad = normalized_surrogate(
+            slope=slope,
+            surrogate_shape=surrogate_shape,
+            normalization_mode=normalization_mode
+        )
 
-        # Initialize layers with fast sigmoid as surrogate
+        # Initialize layers with selected normalized surrogate gradient
         self.fc1 = nn.Linear(num_inputs, num_hidden)
         self.lif1 = snn.Leaky(beta=beta, spike_grad=spike_grad)
         self.fc2 = nn.Linear(num_hidden, num_outputs)
@@ -75,7 +186,7 @@ class SNN(nn.Module):
 
 ##Evaluation loop definition##
 def evaluate(model, loader):
-    # model.eval()  #switches the model to eval mode (not needed here) --> Important for layers like droput
+    model.eval()  #switches the model to eval mode (not needed here) --> Important for layers like droput
                     #or batch normalisation 
     correct = 0
     total = 0
@@ -112,6 +223,15 @@ device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mp
 model = SNN(slope=slope).to(device)
 optimizer = torch.optim.Adam(model.parameters(), lr=lr, betas=(0.9, 0.999))
 loss_function = nn.CrossEntropyLoss()
+
+print("Running experiment:")
+print(f"Device: {device}")
+print(f"Surrogate shape: {surrogate_shape}")
+print(f"Normalization mode: {normalization_mode}")
+print(f"Slope / surrogate β: {slope}")
+print(f"LIF membrane beta: {beta}")
+print(f"Learning rate: {lr}")
+print("-" * 60)
 
 # Outer training loop
 for epoch in range(num_epochs):
