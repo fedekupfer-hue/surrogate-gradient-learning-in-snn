@@ -1,4 +1,3 @@
-!pip install snntorch
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -7,6 +6,8 @@ import snntorch as snn
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import tonic
+import tonic.transforms as transforms
 
 ## Custom normalized surrogate gradients ##
 class NormalizedSurrogate(torch.autograd.Function):
@@ -112,7 +113,7 @@ def check_normalization(slope=25):
 
 ##Parameters##
 batch_size = 128
-num_epochs = 1
+num_epochs = 10
 lr = 1e-4           # learning rate
 num_steps = 25      # number of time steps to simulate per sample
 beta = 0.95         # membrane decay rate of the LIF neuron --> In snntorch beta refers to the LIF neuron parameter!
@@ -121,22 +122,26 @@ slope = 25          # steepness of the surrogate gradient (our ß)
 surrogate_shape = "fast_sigmoid"   # "fast_sigmoid" or "triangular"
 normalization_mode = "peak"        # "peak" or "auc"
 
-num_inputs = 28*28  # neurons of input layer
-num_hidden = 128    # neurons of hidden layer
-num_outputs = 10    # neurons of output layer
+num_inputs = 700  # neurons of input layer
+num_hidden = 256    # neurons of hidden layer
+num_outputs = 20    # neurons of output layer
 
 ## Run normalization check after slope is defined
 normalization_results = check_normalization(slope=slope)
 
 ##Loading Data##
-transform = transforms.Compose([
-    transforms.ToTensor(),
-    transforms.Normalize((0.1307,), (0.3081,))     #this values are the mean and std of the MNIST dataset
+# Tonic delivers events; this transform bins them into a dense tensor
+# shape: (num_steps, 700) per sample  ← same as before
+frame_transform = transforms.Compose([
+    tonic.transforms.ToFrame(
+        sensor_size=tonic.datasets.SHD.sensor_size,
+        n_time_bins=100
+    ),
+    torch.as_tensor
 ])
 
-#Split dataset into train and test set. MNIST already comes pre-split, train=True/False tells which split to load
-train_set = datasets.MNIST(root='data', train=True, download=True, transform=transform)
-test_set  = datasets.MNIST(root='data', train=False, download=True, transform=transform)
+train_set = tonic.datasets.SHD(save_to="data/shd", train=True,  transform=frame_transform)
+test_set  = tonic.datasets.SHD(save_to="data/shd", train=False, transform=frame_transform)
 
 train_loader = DataLoader(train_set, batch_size=batch_size, shuffle=True)
 test_loader  = DataLoader(test_set,  batch_size=batch_size, shuffle=False)
@@ -162,6 +167,10 @@ class SNN(nn.Module):
     
 
     def forward(self, x):
+        #print("x shape:", x.shape)
+        x = x.view(x.size(0), 100, 700)
+        x = x.permute(1, 0, 2)        # change to → (num_steps, batch_size, 700)
+        x = x.float()                 # Tonic gives uint8 spikes, model needs float
 
         # Initialize hidden states at t=0
         mem1 = self.lif1.init_leaky()
@@ -171,8 +180,8 @@ class SNN(nn.Module):
         spk2_rec = []
         mem2_rec = []
 
-        for step in range(num_steps):
-            cur1 = self.fc1(x)
+        for step_input in x:
+            cur1 = self.fc1(step_input) # step_input: (batch_size, 700)
             spk1, mem1 = self.lif1(cur1, mem1)
             cur2 = self.fc2(spk1)
             spk2, mem2 = self.lif2(cur2, mem2)
@@ -197,13 +206,13 @@ def evaluate(model, loader):
             
             #Flattening data and passing to device
             data = data.view(data.size(0), -1).to(device)
-            targets = targets.to(device)
+            targets = targets.long().to(device)
             
             #Forward pass
             spk_rec, mem_rec = model(data)
             
             #Calculate loss
-            loss = sum(loss_function(mem_rec[step], targets) for step in range(num_steps)) / num_steps
+            loss = sum(loss_function(mem_rec[step], targets) for step in range(len(mem_rec))) / len(mem_rec)
             test_loss += loss.item()
             
             #Calculate accuradcy
@@ -228,7 +237,7 @@ print("Running experiment:")
 print(f"Device: {device}")
 print(f"Surrogate shape: {surrogate_shape}")
 print(f"Normalization mode: {normalization_mode}")
-print(f"Slope / surrogate β: {slope}")
+print(f"Slope / surrogate beta: {slope}")
 print(f"LIF membrane beta: {beta}")
 print(f"Learning rate: {lr}")
 print("-" * 60)
@@ -241,7 +250,7 @@ for epoch in range(num_epochs):
     # Minibatch training loop
     for data, targets in train_loader:
         data = data.view(data.size(0), -1).to(device) # Data is flattened before being sent to the device (tut sends, later flattens)
-        targets = targets.to(device)
+        targets = targets.long().to(device)
         
         # forward pass
         spk_rec, mem_rec = model(data)
@@ -264,4 +273,3 @@ for epoch in range(num_epochs):
     train_loss_avg = train_loss / len(train_loader)
     test_loss_avg, test_acc = evaluate(model, test_loader)
     print(f"Epoch {epoch+1}/{num_epochs} | Train Loss: {train_loss_avg:.4f} | Test Loss: {test_loss_avg:.4f} | Test Acc: {test_acc:.4f}")
-
