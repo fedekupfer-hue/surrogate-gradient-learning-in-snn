@@ -118,7 +118,7 @@ def check_normalization(slope=25):
 
 ##Parameters##
 batch_size = 128
-num_epochs = 1
+num_epochs = 20
 lr = 1e-4           # learning rate
 num_steps = 25      # number of time steps to simulate per sample
 beta = 0.95         # membrane decay rate of the LIF neuron --> In snntorch beta refers to the LIF neuron parameter!
