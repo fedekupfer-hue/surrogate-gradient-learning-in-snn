@@ -226,7 +226,7 @@ def evaluate(model, loader):
             correct += (predicted == targets).sum().item()  #compare prediction to label
             total += targets.size(0)
     
-    avg_loss = test_loss / total
+    avg_loss = test_loss / len(loader)
     accuracy = correct / total
     return avg_loss, accuracy
 
@@ -275,6 +275,6 @@ for epoch in range(num_epochs):
         # Store loss history for future averaging (for average loss per epoch)
         train_loss += loss.item()
     
-    train_loss_avg = train_loss / targets.size(0)
+    train_loss_avg = train_loss / len(train_loader)
     test_loss_avg, test_acc = evaluate(model, test_loader)
     print(f"Epoch {epoch+1}/{num_epochs} | Train Loss: {train_loss_avg:.4f} | Test Loss: {test_loss_avg:.4f} | Test Acc: {test_acc:.4f}")
