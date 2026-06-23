@@ -260,7 +260,7 @@ for epoch in range(num_epochs):
         #for step in range(num_steps):
         #    loss += loss(mem_rec[step], targets)
         # Alternative:
-        loss = sum(loss_function(mem_rec[step], targets) for step in range(num_steps)) / num_steps
+        loss = sum(loss_function(mem_rec[step], targets) for step in range(len(mem_rec))) / len(mem_rec)
         
         # Gradient calculation and weight update
         optimizer.zero_grad()   #clear previously stored gradients
