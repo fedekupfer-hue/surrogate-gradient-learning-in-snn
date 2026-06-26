@@ -268,7 +268,7 @@ rows = []
 for surrogate_name in ["fast_sigmoid", "triangular"]:
     for slope in SLOPES:
         for seed in SEEDS:
-            history, conv_epoch = train_one(surrogate_name, slope, seed)
+            history = train_one(surrogate_name, slope, seed)
             for epoch_idx in range(num_epochs):
                 rows.append({
                     "surrogate":         surrogate_name,
@@ -278,8 +278,8 @@ for surrogate_name in ["fast_sigmoid", "triangular"]:
                     "train_loss":        history["train_loss"][epoch_idx],
                     "test_loss":         history["test_loss"][epoch_idx],
                     "test_acc":          history["test_acc"][epoch_idx],
-                    "spike_rate":        history["spike_rate"][epoch_idx],
-                    "convergence_epoch": conv_epoch,
+                    #"spike_rate":        history["spike_rate"][epoch_idx],
+                    #"convergence_epoch": conv_epoch,
                 })
 
 df = pd.DataFrame(rows)
