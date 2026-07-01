@@ -10,6 +10,8 @@ import tonic
 import tonic.transforms as transforms
 import snntorch.functional as SF
 #from snntorch import surrogate
+from pathlib import Path
+from datetime import datetime
 
 #Paramters
 batch_size  = 128
@@ -290,7 +292,11 @@ for surrogate_name in SURROGATE_SHAPES:
                     #"convergence_epoch": conv_epoch,
                 })
 
+# create a timestamped results folder
+results_dir = Path("results") / datetime.now().strftime("%Y%m%d_%H%M%S")
+results_dir.mkdir(parents=True, exist_ok=True)
+
 df = pd.DataFrame(rows)
-df.to_csv("results/results.csv", index=False)
-print("\nResults saved to results.csv")
+df.to_csv(results_dir / "results.csv", index=False)
+print(f"Results saved to {results_dir / 'results.csv'}")
 
