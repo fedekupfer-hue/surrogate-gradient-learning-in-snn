@@ -81,7 +81,7 @@ def plot_acc_vs_slope(df: pd.DataFrame, output_dir: Path):
             seed_finals = (
                 sub[sub["slope"] == sl]
                 .groupby("seed")
-                .apply(lambda g: g.nlargest(LAST_N_EPOCHS, "epoch")["test_acc"].mean())
+                .apply(lambda g: g.nlargest(LAST_N_EPOCHS, "epoch")["test_acc"].mean(), include_groups=False)
             )
             means.append(seed_finals.mean())
             stds.append(seed_finals.std())
@@ -167,7 +167,7 @@ def plot_std_vs_slope(df: pd.DataFrame, output_dir: Path):
             seed_finals = (
                 sub[sub["slope"] == sl]
                 .groupby("seed")
-                .apply(lambda g: g.nlargest(LAST_N_EPOCHS, "epoch")["test_acc"].mean())
+                .apply(lambda g: g.nlargest(LAST_N_EPOCHS, "epoch")["test_acc"].mean(), include_groups=False)
             )
             stds.append(seed_finals.std())
 
