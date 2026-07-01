@@ -20,7 +20,7 @@ beta_lif    = 0.95      # LIF membrane decay — snntorch calls this beta, NOT o
 num_inputs  = 700
 num_hidden  = 256
 num_outputs = 20
-normalization_mode = "auc"
+normalization_mode = "peak"
 
 #CONVERGENCE_THRESHOLD = 0.85
 #BASELINE = 0.01 #constant to prevent vanishing gradients
@@ -160,14 +160,14 @@ def evaluate(model, loader):
             targets = targets.long().to(device)
             
             #Forward pass
-            spk_rec, _ = model(data)
+            _, mem_rec = model(data)
             
             #Calculate loss
-            loss = loss_function(spk_rec, targets)
+            loss = loss_function(mem_rec, targets)
             test_loss += loss.item()
             
             #Calculate accuradcy
-            spike_count = spk_rec.sum(dim=0)                #sum of spikes across all time steps
+            spike_count = mem_rec.sum(dim=0)                #sum of spikes across all time steps
             predicted = spike_count.argmax(dim=1)           #neuron of the batch that fired the most
             correct += (predicted == targets).sum().item()  #compare prediction to label
             total += targets.size(0)
@@ -178,7 +178,7 @@ def evaluate(model, loader):
 
 
 #Experiment grid
-SLOPES = [50,200]
+SLOPES = [25]
 SURROGATE_SHAPES = ["triangular"] #"fast_sigmoid"
 SEEDS = [0,1,2,3,4]
 
@@ -218,9 +218,9 @@ def train_one(surrogate_shape, slope, seed):
             data = data.view(data.size(0), -1).to(device)
             targets = targets.long().to(device)
 
-            spk_rec, mem_rec = model(data)
+            _, mem_rec = model(data)
 
-            loss = loss_function(spk_rec, targets)
+            loss = loss_function(mem_rec, targets)
 
             optimizer.zero_grad()
             loss.backward()
