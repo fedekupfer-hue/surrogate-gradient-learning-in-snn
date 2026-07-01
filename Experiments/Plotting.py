@@ -11,7 +11,7 @@ from pathlib import Path
 from datetime import datetime
 
 # ── CONFIG ──────────────────────────────────────────────────────────────────
-CSV_PATH = "results.csv"          # ← change to your file path
+CSV_PATH = "results/results_SHD_slope_1_5_25_peak.csv"          # ← change to your file path
 LAST_N_EPOCHS = 5                 # epochs averaged for "final accuracy"
 SURROGATE_LABELS = {
     "fast_sigmoid": "Fast sigmoid",

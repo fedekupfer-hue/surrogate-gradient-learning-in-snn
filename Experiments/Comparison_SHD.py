@@ -20,7 +20,7 @@ beta_lif    = 0.95      # LIF membrane decay — snntorch calls this beta, NOT o
 num_inputs  = 700
 num_hidden  = 256
 num_outputs = 20
-normalization_mode = "peak"
+normalization_mode = "auc"
 
 #CONVERGENCE_THRESHOLD = 0.85
 #BASELINE = 0.01 #constant to prevent vanishing gradients
