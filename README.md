@@ -24,7 +24,7 @@ This project investigates the robustness of surrogate gradient functions used to
 └── README.md
 ```
 
-> `results/` and `plots/` are created automatically when the scripts are run. They are not tracked by version control.
+> `results/` and `plots/` are created automatically when the scripts are run. 
 
 ---
 
