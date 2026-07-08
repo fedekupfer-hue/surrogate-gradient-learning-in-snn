@@ -13,17 +13,6 @@ import snntorch.functional as SF
 from pathlib import Path
 from datetime import datetime
 
-#Paramters
-batch_size  = 128
-num_epochs  = 50
-lr          = 1e-4
-#num_steps   = 25
-beta_lif    = 0.95      # LIF membrane decay — snntorch calls this beta, NOT our steepness β!
-num_inputs  = 700
-num_hidden  = 256
-num_outputs = 20
-normalization_mode = "peak"
-
 #CONVERGENCE_THRESHOLD = 0.85
 #BASELINE = 0.01 #constant to prevent vanishing gradients
 
