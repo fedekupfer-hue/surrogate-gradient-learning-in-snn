@@ -98,7 +98,7 @@ def plot_acc_vs_slope(df: pd.DataFrame, output_dir: Path):
     style_ax(ax, xlabel="Slope (β)", ylabel="Test accuracy",
              title=f"Final accuracy vs slope  (mean ± std over seeds, last {LAST_N_EPOCHS} epochs)")
     ax.xaxis.set_major_locator(ticker.FixedLocator(slopes_all))
-    ax.yaxis.set_major_formatter(ticker.FuncFormatter(lambda v, _: f"{v:.2f}"))
+    ax.yaxis.set_major_formatter(ticker.FuncFormatter(lambda v, _: f"{v:.4f}"))
     ax.legend(fontsize=10, frameon=False)
     fig.tight_layout()
     out = output_dir / "plot1_acc_vs_slope.png"
