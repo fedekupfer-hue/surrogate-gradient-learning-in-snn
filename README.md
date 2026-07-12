@@ -18,13 +18,11 @@ This project investigates the robustness of surrogate gradient functions used to
 │   ├── Comparison_MNIST.py      # Full sweep experiment on MNIST
 │   ├── Comparison_SHD.py        # Full sweep experiment on SHD
 │   └── Plotting.py              # Generates figures from a saved results CSV
-├── results/                     # Auto-generated; timestamped CSV files from each run
-├── plots/                       # Auto-generated; one subfolder per results file
+├── results/                     # Contains our pre-generated results CSVs (see Section 5)
+├── plots/                       # Contains our pre-generated figures (see Section 5)
 ├── requirements.txt
 └── README.md
 ```
-
-> `results/` and `plots/` are created automatically when the scripts are run. 
 
 ---
 
@@ -32,7 +30,7 @@ This project investigates the robustness of surrogate gradient functions used to
 
 ### Requirements
 
-- **Python 3.11.9** — required. Python 3.12+ may not be fully compatible with `snntorch`.
+- **Python 3.11.9**  was used — Python 3.12+ may not be fully compatible with `snntorch`.
 - Dependencies are listed in `requirements.txt`.
 
 ### Setting up the environment
@@ -93,13 +91,61 @@ python Experiments/Plotting.py
 All figures are saved as `.png` files under `plots/<results_filename>/`.
 
 ---
+## 4. Modifying the Experimental Setup
+ 
+### Normalization function
+ 
+The normalization applied to the surrogate gradients (peak or AUC) can be changed directly in the experiment scripts. Refer to `Baseline_SHD.py` for a normalization check that confirms both methods are applied correctly.
+ 
+### Loss function input: membrane potential vs. spikes
+ 
+The input passed to the loss function can be switched between the **output membrane potential** (`mem_rec`) and the **output spike train** (`spk_rec`). To change this, exactly one of the two lines must be active (uncommented) at a time in each of the two relevant functions:
+ 
+**`evaluate` function (lines 163–165):**
+```python
+# Calculate loss --> Make sure only one line is commented out: either with mem_rec or spk_rec as input
+loss = loss_function(mem_rec, targets)      # loss function with output membrane potential as input
+#loss = loss_function(spk_rec, targets)     # loss function with output spikes as input
+```
+ 
+**`train_one` function (lines 224–225):** apply the same swap — comment out the active line and uncomment the other.
+ 
+Our main results use `mem_rec` as input. The `spk_rec` variant is provided as an additional experimental condition (see Section 5).
+ 
+---
+ 
+## 5. Pre-generated Results and Figures
+ 
+The `results/` and `plots/` folders already contain our experimental outputs, organized as follows.
+ 
+### Results CSVs (`results/`)
+ 
+| File | Description |
+|---|---|
+| `MNIST_results_complete.csv` | Full 7-slope sweep on MNIST, loss input: membrane potential (`mem_rec`) |
+| `SHD_results_complete.csv` | Full 7-slope sweep on SHD, loss input: membrane potential (`mem_rec`) |
+| `MNIST_results_loss_spikes.csv` | Limited sweep on MNIST (β = 1, 5, 25), loss input: spikes (`spk_rec`) |
+| `SHD_results_loss_spikes.csv` | Limited sweep on SHD (β = 1, 5, 25), loss input: spikes (`spk_rec`) |
+ 
+### Figure folders (`plots/`)
+ 
+Each folder contains the three plots produced by `Plotting.py` for the corresponding CSV:
+ 
+| Folder | Corresponding results file |
+|---|---|
+| `MNIST_complete_run/` | `MNIST_results_complete.csv` |
+| `SHD_complete_run/` | `SHD_results_complete.csv` |
+| `MNIST_loss_spikes/` | `MNIST_results_loss_spikes.csv` |
+| `SHD_loss_spikes/` | `SHD_results_loss_spikes.csv` |
+ 
+---
 
-## 4. Author Contributions
+## 6. Author Contributions
 
 _To be completed._
 
 ---
 
-## 5. Documentation of LLM Usage
+## 7. Documentation of LLM Usage
 
 We used **Claude (Anthropic)** to support the overall structure of the project and to assist in writing the code. All generated code and results were reviewed and validated by the team. The authors are responsible for the understanding and correctness of all work presented in this project.
