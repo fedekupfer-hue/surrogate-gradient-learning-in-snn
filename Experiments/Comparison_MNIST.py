@@ -159,10 +159,11 @@ def evaluate(model, loader):
             targets = targets.long().to(device)
             
             #Forward pass
-            _, mem_rec = model(data)
+            spk_rec, mem_rec = model(data)
             
-            #Calculate loss
-            loss = loss_function(mem_rec, targets)
+            #Calculate loss --> Make sure only one line is commented out: either with mem_rec or spk_rec as input
+            loss = loss_function(mem_rec, targets)      # loss function with output membrane potential as input
+            #loss = loss_function(spk_rec, targets)      # loss function with output spikes as input
             test_loss += loss.item()
             
             #Calculate accuradcy
@@ -177,8 +178,8 @@ def evaluate(model, loader):
 
 
 #Experiment grid
-SLOPES = [25]
-SURROGATE_SHAPES = ["triangular"] #"fast_sigmoid"
+SLOPES = [1, 5, 10, 25, 50, 100, 200]
+SURROGATE_SHAPES = ["triangular", "fast_sigmoid"] 
 SEEDS = [0,1,2,3,4]
 
 device = (
@@ -192,9 +193,9 @@ device = (
 loss_function = SF.ce_count_loss()
 
 
-# ─────────────────────────────────────────────
+
 # TRAIN ONE RUN
-# ─────────────────────────────────────────────
+
 def train_one(surrogate_shape, slope, seed):
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -217,9 +218,11 @@ def train_one(surrogate_shape, slope, seed):
             data = data.view(data.size(0), -1).to(device)
             targets = targets.long().to(device)
 
-            _, mem_rec = model(data)
+            spk_rec, mem_rec = model(data)
 
-            loss = loss_function(mem_rec, targets)
+            #Calculate loss --> Make sure only one line is commented out: either with mem_rec or spk_rec as input
+            loss = loss_function(mem_rec, targets)      # loss function with output membrane potential as input
+            #loss = loss_function(spk_rec, targets)      # loss function with output spikes as input
 
             optimizer.zero_grad()
             loss.backward()
@@ -249,10 +252,9 @@ def train_one(surrogate_shape, slope, seed):
     return history
 
 
-# ─────────────────────────────────────────────
 # RUN ALL EXPERIMENTS
-# 2 surrogates x 3 slopes x 3 seeds = 18 runs
-# ─────────────────────────────────────────────
+# 2 surrogates x 7 slopes x 5 seeds = 70 runs
+
 device = (
     torch.device("cuda") if torch.cuda.is_available() else
     torch.device("mps")  if torch.backends.mps.is_available() else
