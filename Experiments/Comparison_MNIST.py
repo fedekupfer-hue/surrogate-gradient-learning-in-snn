@@ -6,6 +6,15 @@ import snntorch as snn
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import tonic
+import tonic.transforms as transforms
+import snntorch.functional as SF
+#from snntorch import surrogate
+from pathlib import Path
+from datetime import datetime
+
+#CONVERGENCE_THRESHOLD = 0.85
+#BASELINE = 0.01 #constant to prevent vanishing gradients
 
 ## Custom normalized surrogate gradients ##
 class NormalizedSurrogate(torch.autograd.Function):
@@ -63,52 +72,6 @@ def normalized_surrogate(slope=25, surrogate_shape="fast_sigmoid", normalization
         )
     return inner
 
-# Normalization check: prove peak-height and AUC normalization
-
-def check_normalization(slope=25):
-    x = torch.linspace(-10, 10, 200001)
-
-    results = []
-
-    for surrogate_shape in ["fast_sigmoid", "triangular"]:
-        for normalization_mode in ["peak", "auc"]:
-
-            if surrogate_shape == "fast_sigmoid":
-                # same raw derivative as in NormalizedSurrogate.backward()
-                grad = 1.0 / (1.0 + slope * x.abs()).pow(2)
-
-                if normalization_mode == "peak":
-                    scale = 1.0
-                elif normalization_mode == "auc":
-                    scale = slope / 2.0
-
-            elif surrogate_shape == "triangular":
-                # same raw derivative as in NormalizedSurrogate.backward()
-                grad = torch.clamp(1.0 - slope * x.abs(), min=0.0)
-
-                if normalization_mode == "peak":
-                    scale = 1.0
-                elif normalization_mode == "auc":
-                    scale = slope
-
-            normalized_grad = scale * grad
-
-            peak_height = normalized_grad.max().item()
-            auc = torch.trapz(normalized_grad, x).item()
-
-            results.append({
-                "surrogate_shape": surrogate_shape,
-                "normalization_mode": normalization_mode,
-                "peak_height": peak_height,
-                "auc_approx": auc
-            })
-
-    results_df = pd.DataFrame(results)
-    print("\nNormalization check:")
-    print(results_df)
-
-    return results_df
-
 ##Parameters##
 batch_size = 128
 num_epochs = 20
@@ -123,9 +86,6 @@ normalization_mode = "peak"        # "peak" or "auc"
 num_inputs = 28*28  # neurons of input layer
 num_hidden = 128    # neurons of hidden layer
 num_outputs = 10    # neurons of output layer
-
-## Run normalization check after slope is defined
-normalization_results = check_normalization(slope=slope)
 
 ##Loading Data##
 transform = transforms.Compose([
@@ -196,17 +156,18 @@ def evaluate(model, loader):
             
             #Flattening data and passing to device
             data = data.view(data.size(0), -1).to(device)
-            targets = targets.to(device)
+            targets = targets.long().to(device)
             
             #Forward pass
             spk_rec, mem_rec = model(data)
             
-            #Calculate loss
-            loss = sum(loss_function(mem_rec[step], targets) for step in range(num_steps)) / num_steps
+            #Calculate loss --> Make sure only one line is commented out: either with mem_rec or spk_rec as input
+            loss = loss_function(mem_rec, targets)      # loss function with output membrane potential as input
+            #loss = loss_function(spk_rec, targets)      # loss function with output spikes as input
             test_loss += loss.item()
             
             #Calculate accuradcy
-            spike_count = spk_rec.sum(dim=0)                #sum of spikes across all time steps
+            spike_count = mem_rec.sum(dim=0)                #sum of spikes across all time steps
             predicted = spike_count.argmax(dim=1)           #neuron of the batch that fired the most
             correct += (predicted == targets).sum().item()  #compare prediction to label
             total += targets.size(0)
@@ -216,51 +177,117 @@ def evaluate(model, loader):
     return avg_loss, accuracy
 
 
-##Training loop##
+#Experiment grid
+SLOPES = [1, 5, 10, 25, 50, 100, 200]
+SURROGATE_SHAPES = ["triangular", "fast_sigmoid"] 
+SEEDS = [0,1,2,3,4]
 
-device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
-model = SNN(slope=slope).to(device)
-optimizer = torch.optim.Adam(model.parameters(), lr=lr, betas=(0.9, 0.999))
-loss_function = nn.CrossEntropyLoss()
+device = (
+    torch.device("cuda")
+    if torch.cuda.is_available()
+    else torch.device("mps")
+    if torch.backends.mps.is_available()
+    else torch.device("cpu")
+)
 
-print("Running experiment:")
-print(f"Device: {device}")
-print(f"Surrogate shape: {surrogate_shape}")
-print(f"Normalization mode: {normalization_mode}")
-print(f"Slope / surrogate β: {slope}")
-print(f"LIF membrane beta: {beta}")
-print(f"Learning rate: {lr}")
-print("-" * 60)
+loss_function = SF.ce_count_loss()
 
-# Outer training loop
-for epoch in range(num_epochs):
-    model.train()       # Calling the model BEFORE the iteration (tut calls on every batch --> redundant)
-    train_loss = 0.0
-    
-    # Minibatch training loop
-    for data, targets in train_loader:
-        data = data.view(data.size(0), -1).to(device) # Data is flattened before being sent to the device (tut sends, later flattens)
-        targets = targets.to(device)
-        
-        # forward pass
-        spk_rec, mem_rec = model(data)
-        
-        #initialize the loss and sum over time
-        #loss = torch.zeros((1), dtype=dtype, device=device)
-        #for step in range(num_steps):
-        #    loss += loss(mem_rec[step], targets)
-        # Alternative:
-        loss = sum(loss_function(mem_rec[step], targets) for step in range(num_steps)) / num_steps
-        
-        # Gradient calculation and weight update
-        optimizer.zero_grad()   #clear previously stored gradients
-        loss.backward()         #calculate new gradients
-        optimizer.step()        #update weights
-        
-        # Store loss history for future averaging (for average loss per epoch)
-        train_loss += loss.item()
-    
-    train_loss_avg = train_loss / len(train_loader)
-    test_loss_avg, test_acc = evaluate(model, test_loader)
-    print(f"Epoch {epoch+1}/{num_epochs} | Train Loss: {train_loss_avg:.4f} | Test Loss: {test_loss_avg:.4f} | Test Acc: {test_acc:.4f}")
+
+
+# TRAIN ONE RUN
+
+def train_one(surrogate_shape, slope, seed):
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+
+    model = SNN(slope=slope,surrogate_shape=surrogate_shape).to(device)
+    optimizer = torch.optim.Adam(model.parameters(),lr=lr,betas=(0.9, 0.999)) 
+
+    history = {"train_loss": [], "test_loss": [], "test_acc": [], "spike_rate": []}
+    #convergence_epoch = None
+
+    print("\nRunning experiment:")
+
+    for epoch in range(num_epochs):
+
+        model.train()
+        train_loss = 0.0
+
+        for data, targets in train_loader:
+
+            data = data.view(data.size(0), -1).to(device)
+            targets = targets.long().to(device)
+
+            spk_rec, mem_rec = model(data)
+
+            #Calculate loss --> Make sure only one line is commented out: either with mem_rec or spk_rec as input
+            loss = loss_function(mem_rec, targets)      # loss function with output membrane potential as input
+            #loss = loss_function(spk_rec, targets)      # loss function with output spikes as input
+
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+
+            train_loss += loss.item()
+
+        train_loss_avg = train_loss / len(train_loader)
+
+        test_loss_avg, test_acc = evaluate(
+            model,
+            test_loader
+        )
+
+        history["train_loss"].append(train_loss_avg)
+        history["test_loss"].append(test_loss_avg)
+        history["test_acc"].append(test_acc)
+
+        print(
+            f"[{surrogate_shape} | beta={slope} | seed={seed}] "
+            f"Epoch {epoch+1:02d}/{num_epochs} | "
+            f"Train Loss: {train_loss_avg:.4f} | "
+            f"Test Loss: {test_loss_avg:.4f} | "
+            f"Test Acc: {test_acc:.4f}"
+        )
+
+    return history
+
+
+# RUN ALL EXPERIMENTS
+# 2 surrogates x 7 slopes x 5 seeds = 70 runs
+
+device = (
+    torch.device("cuda") if torch.cuda.is_available() else
+    torch.device("mps")  if torch.backends.mps.is_available() else
+    torch.device("cpu")
+)
+print(f"Using device: {device}")
+print(f"Total runs: 2 surrogates x {len(SLOPES)} slopes x {len(SEEDS)} seeds = "
+      f"{2*len(SLOPES)*len(SEEDS)} runs\n")
+
+rows = []
+
+for surrogate_name in SURROGATE_SHAPES: 
+    for slope in SLOPES:
+        for seed in SEEDS:
+            history = train_one(surrogate_name, slope, seed)
+            for epoch_idx in range(num_epochs):
+                rows.append({
+                    "surrogate":         surrogate_name,
+                    "slope":             slope,
+                    "seed":              seed,
+                    "epoch":             epoch_idx + 1,
+                    "train_loss":        history["train_loss"][epoch_idx],
+                    "test_loss":         history["test_loss"][epoch_idx],
+                    "test_acc":          history["test_acc"][epoch_idx],
+                    #"spike_rate":        history["spike_rate"][epoch_idx],
+                    #"convergence_epoch": conv_epoch,
+                })
+
+# create a timestamped results folder
+results_dir = Path("results") / datetime.now().strftime("%Y%m%d_%H%M%S")
+results_dir.mkdir(parents=True, exist_ok=True)
+
+df = pd.DataFrame(rows)
+df.to_csv(results_dir / "results.csv", index=False)
+print(f"Results saved to {results_dir / 'results.csv'}")
 

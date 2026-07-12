@@ -1,93 +1,151 @@
-# Surrogate Gradient Learning in SNNs
+# Surrogate Gradient Robustness in Spiking Neural Networks
 
+## 1. Project Summary
 
+This project investigates the robustness of surrogate gradient functions used to train spiking neural networks (SNNs) via backpropagation. We ask whether classification performance remains stable across a wide range of slope values (β), and whether this robustness depends on the choice of surrogate shape. We train a single feedforward SNN using two surrogate gradient functions — fast sigmoid and triangular (piecewise linear) — across a sweep of seven β values (1, 5, 10, 25, 50, 100, 200), evaluated on both the MNIST and Spiking Heidelberg Digits (SHD) datasets.
 
-## Getting started
+---
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## 2. Repository Structure
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.lrz.de/f.kupferschmidt/surrogate-gradient-learning-in-snns.git
-git branch -M main
-git push -uf origin main
+.
+├── Baselines/
+│   ├── Baseline_MNIST.py        # Baseline training run on MNIST (β=25, fast sigmoid)
+│   └── Baseline_SHD.py          # Baseline training run on SHD (β=25, fast sigmoid)
+│                                #   includes a normalization check function
+├── Experiments/
+│   ├── Comparison_MNIST.py      # Full sweep experiment on MNIST
+│   ├── Comparison_SHD.py        # Full sweep experiment on SHD
+│   └── Plotting.py              # Generates figures from a saved results CSV
+├── results/                     # Contains our pre-generated results CSVs (see Section 5)
+├── plots/                       # Contains our pre-generated figures (see Section 5)
+├── requirements.txt
+└── README.md
 ```
 
-## Integrate with your tools
+---
 
-* [Set up project integrations](https://gitlab.lrz.de/f.kupferschmidt/surrogate-gradient-learning-in-snns/-/settings/integrations)
+## 3. How to Run
 
-## Collaborate with your team
+### Requirements
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- **Python 3.11.9**  was used — Python 3.12+ may not be fully compatible with `snntorch`.
+- Dependencies are listed in `requirements.txt`.
 
-## Test and Deploy
+### Setting up the environment
 
-Use the built-in continuous integration in GitLab.
+```bash
+# Create and activate a virtual environment
+python3.11 -m venv venv
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+# On Linux/macOS:
+source venv/bin/activate
 
-***
+# On Windows (cmd):
+venv\Scripts\activate.bat
 
-# Editing this README
+# Install dependencies
+pip install -r requirements.txt
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+### Running the baseline
 
-## Suggestions for a good README
+The baseline scripts train the model with a single configuration (β=25, fast sigmoid, peak normalization) and are useful for verifying the setup before running the full sweep.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+```bash
+python Baselines/Baseline_MNIST.py
+python Baselines/Baseline_SHD.py
+```
 
-## Name
-Choose a self-explaining name for your project.
+`Baseline_SHD.py` also includes a normalization check that prints a summary table confirming that both peak and AUC normalization are applied correctly across surrogate shapes.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### Running the full sweep experiments
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+The comparison scripts run the complete sweep: 2 surrogate functions × 7 slope values × 5 random seeds = **70 training runs per dataset**, each for 50 epochs. Results are saved automatically as a timestamped CSV under `results/`.
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```bash
+python Experiments/Comparison_MNIST.py
+python Experiments/Comparison_SHD.py
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+> ⚠️ **Expected runtime:** A single training run (one function, one slope, one seed, 50 epochs) takes approximately 1.5 hours on a standard laptop CPU. Running the full sweep locally (~70 runs) is therefore not practical. **We strongly recommend running these scripts on Google Colab with GPU acceleration**, which reduces runtime significantly. Upload the scripts to a Colab notebook cell using `!python Comparison_SHD.py`, or adapt them into notebook cells directly. Make sure to mount Google Drive if you want results to persist after the session ends.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+### Generating figures
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+Once you have a results CSV, pass its path to `Plotting.py`. The script generates three figures and saves them in a subfolder under `plots/` named after the results file.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+```bash
+# Edit the path variable at the top of Plotting.py to point to your results file:
+# results_path = "results/<your_timestamped_file>.csv"
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+python Experiments/Plotting.py
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+**Figures produced:**
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+1. **Final accuracy vs. slope** — one curve per surrogate function
+2. **Accuracy vs. epoch** — one subplot per surrogate, all slopes overlaid
+3. **Standard deviation of accuracy vs. slope** — both surrogates on the same axes
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+All figures are saved as `.png` files under `plots/<results_filename>/`.
 
-## License
-For open source projects, say how it is licensed.
+---
+## 4. Modifying the Experimental Setup
+ 
+### Normalization function
+ 
+The normalization applied to the surrogate gradients (peak or AUC) can be changed directly in the experiment scripts. Refer to `Baseline_SHD.py` for a normalization check that confirms both methods are applied correctly.
+ 
+### Loss function input: membrane potential vs. spikes
+ 
+The input passed to the loss function can be switched between the **output membrane potential** (`mem_rec`) and the **output spike train** (`spk_rec`). To change this, exactly one of the two lines must be active (uncommented) at a time in each of the two relevant functions:
+ 
+**`evaluate` function (lines 163–165):**
+```python
+# Calculate loss --> Make sure only one line is commented out: either with mem_rec or spk_rec as input
+loss = loss_function(mem_rec, targets)      # loss function with output membrane potential as input
+#loss = loss_function(spk_rec, targets)     # loss function with output spikes as input
+```
+ 
+**`train_one` function (lines 224–225):** apply the same swap — comment out the active line and uncomment the other.
+ 
+Our main results use `mem_rec` as input. The `spk_rec` variant is provided as an additional experimental condition (see Section 5).
+ 
+---
+ 
+## 5. Pre-generated Results and Figures
+ 
+The `results/` and `plots/` folders already contain our experimental outputs, organized as follows.
+ 
+### Results CSVs (`results/`)
+ 
+| File | Description |
+|---|---|
+| `MNIST_results_complete.csv` | Full 7-slope sweep on MNIST, loss input: membrane potential (`mem_rec`) |
+| `SHD_results_complete.csv` | Full 7-slope sweep on SHD, loss input: membrane potential (`mem_rec`) |
+| `MNIST_results_loss_spikes.csv` | Limited sweep on MNIST (β = 1, 5, 25), loss input: spikes (`spk_rec`) |
+| `SHD_results_loss_spikes.csv` | Limited sweep on SHD (β = 1, 5, 25), loss input: spikes (`spk_rec`) |
+ 
+### Figure folders (`plots/`)
+ 
+Each folder contains the three plots produced by `Plotting.py` for the corresponding CSV:
+ 
+| Folder | Corresponding results file |
+|---|---|
+| `MNIST_complete_run/` | `MNIST_results_complete.csv` |
+| `SHD_complete_run/` | `SHD_results_complete.csv` |
+| `MNIST_loss_spikes/` | `MNIST_results_loss_spikes.csv` |
+| `SHD_loss_spikes/` | `SHD_results_loss_spikes.csv` |
+ 
+---
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## 6. Author Contributions
+
+_To be completed._
+
+---
+
+## 7. Documentation of LLM Usage
+
+We used **Claude (Anthropic)** to support the overall structure of the project and to assist in writing the code. All generated code and results were reviewed and validated by the team. The authors are responsible for the understanding and correctness of all work presented in this project.
