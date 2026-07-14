@@ -142,7 +142,14 @@ Each folder contains the three plots produced by `Plotting.py` for the correspon
 
 ## 6. Author Contributions
 
-_To be completed._
+**Federica Kupferschmidt** implemented the SNN architecture, training loop, and evaluation functions, and adapted the codebase to support both the MNIST and SHD datasets. She integrated all components into the final codebase, ensured consistency across scripts, reviewed and refined the technical note, and was responsible for repository cleanup and this README.
+ 
+**Emma Penedo** implemented most of the plotting functions and wrote the technical note.
+ 
+**Paul Lechtape** implemented the surrogate gradient normalization functions and produced the presentation slides.
+ 
+All authors contributed to the project planning and experimental design, ran simulations on their local machines, and jointly reviewed and refined the final presentation and GitLab repository.
+
 
 ---
 
