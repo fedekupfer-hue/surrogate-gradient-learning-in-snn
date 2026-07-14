@@ -22,6 +22,7 @@ This project investigates the robustness of surrogate gradient functions used to
 ├── plots/                       # Contains our pre-generated figures (see Section 5)
 ├── requirements.txt
 └── README.md
+└── Technical_Note.md
 ```
 
 ---
